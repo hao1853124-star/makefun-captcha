@@ -29,6 +29,8 @@ def validate(text: str) -> None:
         raise ValueError("entry must be a single line")
     if not text.strip():
         raise ValueError("entry must not be only whitespace")
+    if "http://" in text or "https://" in text:
+        raise ValueError("entry must not contain a link")
     if not MIN_CHARS <= len(text) <= MAX_CHARS:
         raise ValueError(
             f"entry must be {MIN_CHARS}-{MAX_CHARS} chars, got {len(text)}"
