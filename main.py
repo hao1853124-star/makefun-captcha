@@ -1,47 +1,49 @@
 #!/usr/bin/env python3
-"""make.fun entry: Funniest CAPTCHA One-Liner.
+"""Captcha entry validator for the make.fun one-liner bounty.
 
-Reads the one-liner from entry.txt shipped in this repository and writes
-it to $MAKEFUN_OUTPUT_DIR/entry.txt (default /output).
-Gate: UTF-8, 1-200 characters, single line, not only whitespace.
+Reads entry.txt shipped beside this script, validates it against the
+competition rules (single line, 1-200 chars, non-blank, valid UTF-8),
+writes it to the output directory, and verifies the round-trip.
 """
 
 import os
 import sys
+from pathlib import Path
 
-SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry.txt")
+HERE = Path(__file__).resolve().parent
+ENTRY_FILE = HERE / "entry.txt"
+OUTPUT_DIR = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+OUTPUT_FILE = OUTPUT_DIR / "entry.txt"
+
+MIN_CHARS = 1
+MAX_CHARS = 200
 
 
-def load_line() -> str:
-    with open(SOURCE, encoding="utf-8") as f:
-        raw = f.read()
-    line = raw.strip()
-    assert raw.strip() == line, "entry.txt has surrounding whitespace"
-    assert line, "line must not be only whitespace"
-    assert "\n" not in line and "\r" not in line, "line must be a single line"
-    assert 1 <= len(line) <= 200, f"line must be 1-200 chars, got {len(line)}"
-    # The judge's tie-break counts bytes: keep the entry tight.
-    assert len(line.encode("utf-8")) <= 200, "entry must be <= 200 bytes"
-    return line
+def load_entry() -> str:
+    raw = ENTRY_FILE.read_bytes()
+    return raw.decode("utf-8")  # raises UnicodeDecodeError if invalid
+
+
+def validate(text: str) -> None:
+    if "\n" in text or "\r" in text:
+        raise ValueError("entry must be a single line")
+    if not text.strip():
+        raise ValueError("entry must not be only whitespace")
+    if not MIN_CHARS <= len(text) <= MAX_CHARS:
+        raise ValueError(
+            f"entry must be {MIN_CHARS}-{MAX_CHARS} chars, got {len(text)}"
+        )
 
 
 def main() -> int:
-    line = load_line()
-
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(line)
-    # The grader reads /output as another user: leave the file world-readable.
-    os.chmod(path, 0o644)
-
-    # Read back and verify an exact round-trip.
-    with open(path, encoding="utf-8") as f:
-        back = f.read()
-    assert back == line, "round-trip mismatch"
-    print(f"Wrote {path}: {len(line)} chars")
-    print(f"Entry: {line}")
+    text = load_entry()
+    validate(text)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    OUTPUT_FILE.write_text(text, encoding="utf-8")
+    round_tripped = OUTPUT_FILE.read_text(encoding="utf-8")
+    if round_tripped != text:
+        raise ValueError("round-trip verification failed: output differs from entry")
+    print(f"OK: {len(text)} chars -> {OUTPUT_FILE}")
     return 0
 
 
